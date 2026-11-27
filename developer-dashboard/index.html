@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clever POS Console</title>
+<style>
+:root{--bg:#f6f5f9;--surface:#fff;--subtle:#f1eff6;--line:#e3e0ea;--ink:#1d1830;--muted:#625c74;--primary:#7b3aed;--primary-hover:#6a2dd6;--on-primary:#fff;--soft:#efe7fd;
+--success:#15681a;--success-soft:#e5f3e5;--warning:#85480a;--warning-soft:#fcefda;--error:#a9232a;--error-soft:#fbe7e8;--info:#0b5c9f;--info-soft:#e4f0fb;--lime:#7aa300}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0c0916;--surface:#17122a;--subtle:#1f1936;--line:#2a2340;--ink:#f3f0fa;--muted:#b9b3cc;--primary:#9461f5;--primary-hover:#a67bf7;--on-primary:#fff;--soft:#2a1f4a;
+--success:#86d48a;--success-soft:#1f3a22;--warning:#ffbd63;--warning-soft:#42301a;--error:#ff999d;--error-soft:#46232a;--info:#93c8f5;--info-soft:#1e3246;--lime:#d5fd44}}
+:root[data-theme="dark"]{--bg:#0c0916;--surface:#17122a;--subtle:#1f1936;--line:#2a2340;--ink:#f3f0fa;--muted:#b9b3cc;--primary:#9461f5;--primary-hover:#a67bf7;--on-primary:#fff;--soft:#2a1f4a;
+--success:#86d48a;--success-soft:#1f3a22;--warning:#ffbd63;--warning-soft:#42301a;--error:#ff999d;--error-soft:#46232a;--info:#93c8f5;--info-soft:#1e3246;--lime:#d5fd44}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/20px "Segoe UI",system-ui,-apple-system,Roboto,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--primary);outline-offset:1px}
+.mono{font-family:"JetBrains Mono",ui-monospace,Menlo,monospace}
+header{display:flex;align-items:center;gap:12px;padding:12px 24px;background:var(--surface);border-bottom:1px solid var(--line)}
+header .brand{font-weight:800;letter-spacing:.2px}
+header .brand span{color:var(--primary)}
+header .sp{flex:1}
+.mark{width:26px;height:26px}
+main{max-width:1200px;margin:0 auto;padding:24px 16px}
+h1{font:600 26px/32px inherit;margin:0 0 4px}
+.cap{color:var(--muted);font-size:12px;line-height:16px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:16px}
+.grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin:16px 0}
+.stat .v{font:700 24px/30px inherit}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.between{justify-content:space-between}
+input,select,textarea{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:8px 10px;min-width:0}
+input:focus,select:focus,textarea:focus{border-color:var(--primary);outline:none}
+label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
+label > input,label > select,label > textarea{color:var(--ink);font-size:14px}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:6px;padding:7px 12px;cursor:pointer;white-space:nowrap}
+.btn:hover{background:var(--subtle)}
+.btn.primary{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
+.btn.primary:hover{background:var(--primary-hover)}
+.btn.danger{color:var(--error);border-color:var(--error)}
+.btn:disabled{opacity:.5;cursor:default}
+.btn.sm{padding:4px 8px;font-size:12px}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{background:var(--subtle);font-weight:600;font-size:12px;color:var(--muted);position:sticky;top:0}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+tr:hover td{background:var(--subtle)}
+.tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+.chip{display:inline-block;padding:1px 8px;border-radius:12px;font-size:12px;font-weight:600}
+.chip.trial{background:var(--info-soft);color:var(--info)}
+.chip.active{background:var(--success-soft);color:var(--success)}
+.chip.blocked,.chip.expired{background:var(--error-soft);color:var(--error)}
+.chip.off{background:var(--warning-soft);color:var(--warning)}
+.login{max-width:400px;margin:8vh auto;display:flex;flex-direction:column;gap:12px}
+.err{color:var(--error)}
+.ok{color:var(--success)}
+dialog{border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);padding:0;width:min(640px,calc(100vw - 32px));box-shadow:0 8px 32px rgba(0,0,0,.3)}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+dialog .hd{padding:16px 20px;border-bottom:1px solid var(--line);font-weight:600;font-size:16px}
+dialog .bd{padding:16px 20px;display:flex;flex-direction:column;gap:12px;max-height:70vh;overflow:auto}
+dialog .ft{padding:12px 20px;border-top:1px solid var(--line);background:var(--subtle);display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.hidden{display:none!important}
+#toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:calc(100vw - 32px)}
+#toast.show{opacity:1}
+.foot{text-align:center;margin:32px 0 8px}
+@media (max-width:900px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:560px){header{padding:12px 16px}.two{grid-template-columns:1fr}.grid{grid-template-columns:1fr 1fr}main{padding:16px}}
+</style>
+</head>
+<body>
+<header>
+  <svg class="mark" viewBox="0 0 440 440" aria-hidden="true"><g transform="translate(20 20)" fill="none" stroke-width="40" stroke-linecap="round" stroke-linejoin="round"><rect width="400" height="400" rx="96" stroke="#b794ff"/><path d="M115 135 195 200 115 265" stroke="currentColor"/><path d="M225 268h70" stroke="var(--lime)"/></g></svg>
+  <div class="brand">Clever <span>POS</span> Console</div>
+  <div class="sp"></div>
+  <span id="who" class="cap"></span>
+  <button id="signout" class="btn sm hidden">Sign out</button>
+</header>
+
+<main>
+  <!-- connect + sign in -->
+  <section id="loginView" class="login card hidden">
+    <h1>Developer sign in</h1>
+    <p class="cap">For Clever Project staff only. Your login must be listed in the <span class="mono">developers</span> table.</p>
+    <label>Supabase project URL<input id="url" placeholder="https://xxxx.supabase.co" autocomplete="off"></label>
+    <label>Anon or publishable key<input id="key" placeholder="eyJ… or sb_publishable_…" autocomplete="off"></label>
+    <label>Email<input id="email" type="email" autocomplete="username"></label>
+    <label>Password<input id="password" type="password" autocomplete="current-password"></label>
+    <button id="loginBtn" class="btn primary">Sign in</button>
+    <div id="loginErr" class="err"></div>
+  </section>
+
+  <!-- dashboard -->
+  <section id="appView" class="hidden">
+    <div class="row between">
+      <div><h1>Salon accounts</h1><div class="cap">Trials, activations and blocks for every Clever Project POS salon.</div></div>
+      <div class="row">
+        <button id="trialDaysBtn" class="btn">Default trial length</button>
+        <button id="refresh" class="btn">Refresh</button>
+      </div>
+    </div>
+    <div class="grid" id="stats"></div>
+    <div class="row" style="margin-bottom:12px">
+      <input id="q" placeholder="Search salon, owner email or phone" style="flex:1;min-width:200px">
+      <select id="filter" aria-label="Filter by status">
+        <option value="">All statuses</option><option value="trial">On trial</option><option value="active">Active</option>
+        <option value="expired">Trial or plan ended</option><option value="blocked">Blocked</option>
+      </select>
+    </div>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Salon</th><th>Owner</th><th>Status</th><th>Trial ends / paid until</th><th class="num">Users</th><th class="num">Customers</th><th>Last activity</th><th></th></tr></thead>
+        <tbody id="rows"><tr><td colspan="8" class="cap">Loading…</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+  <div class="foot cap mono">Powered by Clever Project · cleverproject.lk</div>
+</main>
+
+<dialog id="dlg"><div class="hd" id="dlgTitle"></div><div class="bd" id="dlgBody"></div><div class="ft" id="dlgFoot"></div></dialog>
+<div id="toast" role="status"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const store = {
+    get(k) { try { return localStorage.getItem(k) || ''; } catch { return ''; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+  };
+  let sb = null;
+  let data = [];
+
+  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fmtDate = (v) => v ? new Date(v).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '–';
+  const fmtDT = (v) => v ? new Date(v).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '–';
+  const daysFrom = (v) => Math.ceil((new Date(v) - Date.now()) / 86400000);
+  const isoInput = (v) => { const d = v ? new Date(v) : new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+  const endOfDay = (dateStr) => new Date(dateStr + 'T23:59:59').toISOString();
+  const addDays = (n, from) => { const d = from && new Date(from) > new Date() ? new Date(from) : new Date(); d.setDate(d.getDate() + n); return d.toISOString(); };
+  const toast = (msg) => { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 3000); };
+  const errText = (e) => (e && (e.message || e.error_description)) || String(e);
+
+  function connect(url, key) {
+    if (!window.supabase) throw new Error('Could not load supabase-js. Check the internet connection.');
+    sb = window.supabase.createClient(url, key, { auth: { persistSession: true, storageKey: 'cp-console-auth' } });
+  }
+
+  async function rpc(fn, args) {
+    const { data, error } = await sb.rpc(fn, args || {});
+    if (error) throw error;
+    return data;
+  }
+
+  function show(view) {
+    $('loginView').classList.toggle('hidden', view !== 'login');
+    $('appView').classList.toggle('hidden', view !== 'app');
+    $('signout').classList.toggle('hidden', view !== 'app');
+  }
+
+  async function start() {
+    $('url').value = store.get('cp-console-url');
+    $('key').value = store.get('cp-console-key');
+    if ($('url').value && $('key').value) {
+      try {
+        connect($('url').value, $('key').value);
+        const { data: { session } } = await sb.auth.getSession();
+        if (session) return enter(session.user);
+      } catch (e) { /* fall through to login */ }
+    }
+    show('login');
+  }
+
+  async function enter(user) {
+    $('who').textContent = user.email;
+    try {
+      await load();
+      show('app');
+    } catch (e) {
+      await sb.auth.signOut();
+      show('login');
+      $('loginErr').textContent = /Developer access only/.test(errText(e))
+        ? 'This login is not a developer. Add it to the developers table first (see README).'
+        : errText(e);
+    }
+  }
+
+  $('loginBtn').onclick = async () => {
+    const url = $('url').value.trim().replace(/\/$/, ''), key = $('key').value.trim();
+    $('loginErr').textContent = '';
+    if (!/^https?:\/\//.test(url) || !key) { $('loginErr').textContent = 'Enter the project URL and key.'; return; }
+    $('loginBtn').disabled = true;
+    try {
+      connect(url, key);
+      const { data: d, error } = await sb.auth.signInWithPassword({ email: $('email').value.trim(), password: $('password').value });
+      if (error) throw error;
+      store.set('cp-console-url', url); store.set('cp-console-key', key);
+      await enter(d.user);
+    } catch (e) { $('loginErr').textContent = errText(e); }
+    $('loginBtn').disabled = false;
+  };
+  $('password').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('loginBtn').click(); });
+  $('signout').onclick = async () => { await sb.auth.signOut(); $('who').textContent = ''; show('login'); };
+  $('refresh').onclick = () => load().then(() => toast('Refreshed')).catch((e) => toast(errText(e)));
+  $('q').oninput = render; $('filter').onchange = render;
+
+  async function load() {
+    data = (await rpc('cp_dev_businesses')) || [];
+    render();
+  }
+
+  function render() {
+    const counts = { all: data.length, trial: 0, active: 0, expired: 0, blocked: 0 };
+    data.forEach((b) => { counts[b.license] = (counts[b.license] || 0) + 1; });
+    $('stats').innerHTML = [
+      ['Salons', counts.all, ''], ['On trial', counts.trial, 'trial'], ['Active', counts.active, 'active'],
+      ['Ended', counts.expired, 'expired'], ['Blocked', counts.blocked, 'blocked'],
+    ].map(([l, v]) => `<div class="card stat"><div class="cap">${l}</div><div class="v">${v}</div></div>`).join('');
+
+    const q = $('q').value.trim().toLowerCase(), f = $('filter').value;
+    const list = data.filter((b) => (!f || b.license === f) &&
+      (!q || [b.name, b.owner_email, b.phone, b.email].some((x) => String(x || '').toLowerCase().includes(q))));
+    $('rows').innerHTML = list.length ? list.map((b) => {
+      const until = b.status === 'trial' ? b.trial_ends_at : b.paid_until;
+      const left = until ? daysFrom(until) : null;
+      return `<tr>
+        <td><div><strong>${esc(b.name)}</strong></div><div class="cap">${esc(b.phone || '')}${b.dev_notes ? ' · ' + esc(b.dev_notes) : ''}</div></td>
+        <td>${esc(b.owner_email || '–')}</td>
+        <td><span class="chip ${esc(b.license)}">${esc(b.license)}</span>${b.license === 'blocked' && b.blocked_reason ? `<div class="cap">${esc(b.blocked_reason)}</div>` : ''}</td>
+        <td>${b.status === 'active' && !b.paid_until ? 'No end date' : fmtDate(until)}${left !== null ? `<div class="cap">${left >= 0 ? left + ' days left' : -left + ' days ago'}</div>` : ''}</td>
+        <td class="num">${b.users}</td><td class="num">${b.customers}</td>
+        <td>${fmtDT(b.last_activity)}</td>
+        <td><div class="row">
+          <button class="btn sm primary" data-act="manage" data-id="${b.id}">Manage</button>
+          <button class="btn sm" data-act="users" data-id="${b.id}">Users</button>
+        </div></td></tr>`;
+    }).join('') : `<tr><td colspan="8" class="cap">${data.length ? 'No salon matches.' : 'No salons yet. They appear here when an owner starts a free trial in the app.'}</td></tr>`;
+  }
+
+  $('rows').onclick = (e) => {
+    const btn = e.target.closest('button[data-act]');
+    if (!btn) return;
+    const b = data.find((x) => x.id === btn.dataset.id);
+    if (btn.dataset.act === 'manage') manage(b); else users(b);
+  };
+
+  function dialog(title, body, buttons) {
+    $('dlgTitle').textContent = title;
+    $('dlgBody').innerHTML = body;
+    $('dlgFoot').innerHTML = '';
+    buttons.forEach(([label, cls, fn]) => {
+      const el = document.createElement('button');
+      el.className = 'btn ' + (cls || ''); el.textContent = label;
+      el.onclick = async () => {
+        if (!fn) return $('dlg').close();
+        el.disabled = true;
+        try { if (await fn() !== false) $('dlg').close(); } catch (err) { toast(errText(err)); }
+        el.disabled = false;
+      };
+      $('dlgFoot').appendChild(el);
+    });
+    $('dlg').showModal();
+  }
+
+  async function update(b, patch, msg) {
+    const next = { ...b, ...patch };
+    await rpc('cp_dev_update_business', {
+      p_id: b.id, p_status: next.status, p_trial_ends_at: next.trial_ends_at,
+      p_paid_until: next.paid_until || null, p_blocked_reason: next.blocked_reason || null, p_notes: next.dev_notes || null,
+    });
+    await load();
+    toast(msg);
+  }
+
+  function manage(b) {
+    dialog(`Manage · ${b.name}`, `
+      <div class="row"><span class="chip ${esc(b.license)}">${esc(b.license)}</span><span class="cap">Created ${fmtDate(b.created_at)} · owner ${esc(b.owner_email || '–')}</span></div>
+      <div class="card">
+        <strong>Trial</strong>
+        <div class="row" style="margin-top:8px">
+          <button class="btn sm" data-ext="7">+7 days</button><button class="btn sm" data-ext="14">+14 days</button><button class="btn sm" data-ext="30">+30 days</button>
+          <label style="flex-direction:row;align-items:center;gap:6px">or ends on <input type="date" id="trialDate" value="${isoInput(b.trial_ends_at)}"></label>
+          <button class="btn sm" id="setTrial">Set trial</button>
+        </div>
+      </div>
+      <div class="card">
+        <strong>Activate full version</strong>
+        <div class="two" style="margin-top:8px">
+          <label>Paid until (empty = no end date)<input type="date" id="paidUntil" value="${b.paid_until ? isoInput(b.paid_until) : ''}"></label>
+          <div class="row" style="align-items:flex-end"><button class="btn sm" data-paid="30">1 month</button><button class="btn sm" data-paid="365">1 year</button></div>
+        </div>
+      </div>
+      <div class="card">
+        <strong>Block account</strong>
+        <label style="margin-top:8px">Reason shown to the salon<input id="reason" value="${esc(b.blocked_reason || '')}" placeholder="Payment overdue"></label>
+      </div>
+      <label>Private notes (only you see these)<textarea id="notes" rows="2">${esc(b.dev_notes || '')}</textarea></label>`,
+      [
+        ['Close', '', null],
+        b.status === 'blocked'
+          ? ['Unblock', 'primary', () => update(b, { status: b.paid_until ? 'active' : 'trial', blocked_reason: null, dev_notes: $('notes').value }, 'Account unblocked')]
+          : ['Block account', 'danger', () => {
+              if (!$('reason').value.trim()) { toast('Give a reason for blocking.'); return false; }
+              return update(b, { status: 'blocked', blocked_reason: $('reason').value.trim(), dev_notes: $('notes').value }, 'Account blocked');
+            }],
+        ['Activate', 'primary', () => update(b, { status: 'active', paid_until: $('paidUntil').value ? endOfDay($('paidUntil').value) : null, blocked_reason: null, dev_notes: $('notes').value }, 'Account activated')],
+      ]);
+    $('dlgBody').querySelectorAll('[data-ext]').forEach((el) => el.onclick = () =>
+      update(b, { status: 'trial', trial_ends_at: addDays(+el.dataset.ext, b.trial_ends_at), dev_notes: $('notes').value }, `Trial extended by ${el.dataset.ext} days`).then(() => $('dlg').close()).catch((e) => toast(errText(e))));
+    $('setTrial').onclick = () => update(b, { status: 'trial', trial_ends_at: endOfDay($('trialDate').value), dev_notes: $('notes').value }, 'Trial date set').then(() => $('dlg').close()).catch((e) => toast(errText(e)));
+    $('dlgBody').querySelectorAll('[data-paid]').forEach((el) => el.onclick = () => { $('paidUntil').value = isoInput(addDays(+el.dataset.paid, b.paid_until)); });
+  }
+
+  async function users(b) {
+    let list = [];
+    try { list = (await rpc('cp_dev_users', { p_business: b.id })) || []; } catch (e) { return toast(errText(e)); }
+    const draw = () => `<div class="tablewrap"><table><thead><tr><th>Name</th><th>Role</th><th>Last sign-in</th><th>Status</th><th></th></tr></thead><tbody>
+      ${list.map((u) => `<tr><td><strong>${esc(u.full_name)}</strong><div class="cap">${esc(u.email)}</div></td><td>${esc(u.role)}</td>
+        <td>${fmtDT(u.last_sign_in_at)}</td><td><span class="chip ${u.active ? 'active' : 'blocked'}">${u.active ? 'active' : 'blocked'}</span></td>
+        <td><button class="btn sm ${u.active ? 'danger' : ''}" data-user="${u.id}" data-on="${!u.active}">${u.active ? 'Block' : 'Unblock'}</button></td></tr>`).join('')}
+      </tbody></table></div>`;
+    dialog(`Users · ${b.name}`, draw(), [['Close', '', null]]);
+    $('dlgBody').onclick = async (e) => {
+      const btn = e.target.closest('button[data-user]');
+      if (!btn) return;
+      btn.disabled = true;
+      try {
+        await rpc('cp_dev_set_user_active', { p_user: btn.dataset.user, p_active: btn.dataset.on === 'true' });
+        list = (await rpc('cp_dev_users', { p_business: b.id })) || [];
+        $('dlgBody').innerHTML = draw();
+        toast(btn.dataset.on === 'true' ? 'User unblocked' : 'User blocked');
+      } catch (err) { toast(errText(err)); btn.disabled = false; }
+    };
+  }
+
+  $('trialDaysBtn').onclick = () => dialog('Default trial length', `
+    <label>Days of free trial for new salons<input id="days" type="number" min="1" max="365" value="14"></label>
+    <div class="cap">Applies to salons that sign up from now on. Change one salon's trial with "Manage".</div>`,
+    [['Close', '', null], ['Save', 'primary', async () => { await rpc('cp_dev_set_trial_days', { p_days: +$('days').value }); toast('Trial length saved'); }]]);
+
+  start();
+})();
+</script>
+</body>
+</html>

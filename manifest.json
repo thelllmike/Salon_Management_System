@@ -1,0 +1,192 @@
+{
+  "manifestVersion": 3,
+  "name": "Salon Marian",
+  "namespace": "SalonMarian",
+  "files": [
+    "01-system-overview.md",
+    "02-modules.md",
+    "03-workflows.md",
+    "04-calculations.md",
+    "05-database.md",
+    "06-roles-security.md",
+    "07-reports.md",
+    "08-build-plan.md",
+    "09-decisions.md",
+    "components/AppointmentsScreen/README.md",
+    "components/ArchitectureDiagram/README.md",
+    "components/Button/README.md",
+    "components/CheckoutScreen/README.md",
+    "components/ConsultationScreen/README.md",
+    "components/Controls/README.md",
+    "components/CustomersScreen/README.md",
+    "components/DashboardScreen/README.md",
+    "components/DataModelDiagram/README.md",
+    "components/DataTable/README.md",
+    "components/Dialog/README.md",
+    "components/InfoBar/README.md",
+    "components/InventoryScreen/README.md",
+    "components/LoginScreen/README.md",
+    "components/MessagesScreen/README.md",
+    "components/NavRail/README.md",
+    "components/PayrollScreen/README.md",
+    "components/PromotionsScreen/README.md",
+    "components/Prototype/README.md",
+    "components/ReportsScreen/README.md",
+    "components/ServicesScreen/README.md",
+    "components/SettingsScreen/README.md",
+    "components/StaffScreen/README.md",
+    "components/StatTile/README.md",
+    "components/StatusChip/README.md",
+    "components/TextField/README.md",
+    "components/TherapistPhone/README.md",
+    "components/WorkflowDiagram/README.md",
+    "components/bundle.css",
+    "components/bundle.js",
+    "components/index.d.ts",
+    "tokens.css"
+  ],
+  "libraries": [],
+  "components": [
+    {
+      "name": "Prototype",
+      "group": "Prototype",
+      "summary": "Clickable prototype of the whole Salon Marian system."
+    },
+    {
+      "name": "LoginScreen",
+      "group": "Screens",
+      "summary": "Sign-in screen with one account per staff member."
+    },
+    {
+      "name": "DashboardScreen",
+      "group": "Screens",
+      "summary": "Today's sales, bookings, low stock, birthdays and month-to-date money."
+    },
+    {
+      "name": "AppointmentsScreen",
+      "group": "Screens",
+      "summary": "Day calendar by employee and a booking form with multiple staff and conflict warning."
+    },
+    {
+      "name": "CustomersScreen",
+      "group": "Screens",
+      "summary": "Customer search and the permanent profile with full history."
+    },
+    {
+      "name": "ConsultationScreen",
+      "group": "Screens",
+      "summary": "Separate hair and skin consultation forms with consent and signature."
+    },
+    {
+      "name": "CheckoutScreen",
+      "group": "Screens",
+      "summary": "Service completion: actual products, commission split and payment in one step."
+    },
+    {
+      "name": "StaffScreen",
+      "group": "Screens",
+      "summary": "Employee profiles and daily attendance."
+    },
+    {
+      "name": "PayrollScreen",
+      "group": "Screens",
+      "summary": "Monthly payroll draft, salary sheet, commission trace and approval lock."
+    },
+    {
+      "name": "ServicesScreen",
+      "group": "Screens",
+      "summary": "Service catalogue with a costing sheet per service."
+    },
+    {
+      "name": "InventoryScreen",
+      "group": "Screens",
+      "summary": "Stock levels, movements, reorder list, purchases and losses."
+    },
+    {
+      "name": "PromotionsScreen",
+      "group": "Screens",
+      "summary": "Promotions with dates and a package builder with margin check."
+    },
+    {
+      "name": "MessagesScreen",
+      "group": "Screens",
+      "summary": "Customer groups, approved templates, automations and message history."
+    },
+    {
+      "name": "ReportsScreen",
+      "group": "Screens",
+      "summary": "Daily closing, profit and loss, service revenue and employee performance."
+    },
+    {
+      "name": "SettingsScreen",
+      "group": "Screens",
+      "summary": "Role permissions, commission rules, backup status and activity log."
+    },
+    {
+      "name": "TherapistPhone",
+      "group": "Screens",
+      "summary": "Phone view for a hairdresser or therapist: own appointments and service records."
+    },
+    {
+      "name": "Button",
+      "group": "Components",
+      "summary": "Primary, standard, small, icon and disabled buttons."
+    },
+    {
+      "name": "TextField",
+      "group": "Components",
+      "summary": "Labelled inputs, select, notes box and search."
+    },
+    {
+      "name": "Controls",
+      "group": "Components",
+      "summary": "Checkboxes, switches, choice buttons and tabs."
+    },
+    {
+      "name": "StatusChip",
+      "group": "Components",
+      "summary": "Status labels for appointments, stock, payroll and payments."
+    },
+    {
+      "name": "StatTile",
+      "group": "Components",
+      "summary": "One headline figure with a label and short note."
+    },
+    {
+      "name": "InfoBar",
+      "group": "Components",
+      "summary": "Inline success, warning, error and information messages."
+    },
+    {
+      "name": "Dialog",
+      "group": "Components",
+      "summary": "Confirmation box for actions that need a second look."
+    },
+    {
+      "name": "DataTable",
+      "group": "Components",
+      "summary": "Table with right-aligned figures and a total row."
+    },
+    {
+      "name": "NavRail",
+      "group": "Components",
+      "summary": "Icon menu used on every signed-in screen."
+    },
+    {
+      "name": "ArchitectureDiagram",
+      "group": "System diagrams",
+      "summary": "How devices, the web app, server, database and message providers connect."
+    },
+    {
+      "name": "WorkflowDiagram",
+      "group": "System diagrams",
+      "summary": "Daily salon flow and what updates when a service is completed."
+    },
+    {
+      "name": "DataModelDiagram",
+      "group": "System diagrams",
+      "summary": "Core database tables and keys."
+    }
+  ],
+  "assetGroups": []
+}
