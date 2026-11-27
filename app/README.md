@@ -1,17 +1,21 @@
-# clever_salon_pos
+# Salon_Management_System
 
-A new Flutter project.
+**Clever Project POS – Salon Management System.** Flutter desktop app (Windows, macOS) on Supabase.
 
-## Getting Started
+Appointments, customers and consultations, billing with advances, staff attendance and commission,
+payroll, services and costing, stock, promotions, messages and reports, with role-based access
+and trial or blocked account handling. Bills print *Powered by Clever Project*.
 
-This project is a starting point for a Flutter application.
+## Run
 
-A few resources to get you started if this is your first Flutter project:
+```bash
+cp supabase.example.json supabase.json   # add your Supabase URL and anon/publishable key
+flutter pub get
+flutter run -d windows --dart-define-from-file=supabase.json   # or -d macos
+```
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+Windows release: double-click `build_windows.bat` (output in `dist/`).
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+The Supabase database scripts (schema, rules, licensing) and the developer dashboard are kept separately.
+
+Powered by Clever Project · cleverproject.lk
