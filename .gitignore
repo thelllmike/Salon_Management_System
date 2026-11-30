@@ -5,3 +5,6 @@
 app/supabase.json
 *.iml
 .idea/
+
+# Real admin emails (filled-in SQL) - never commit
+supabase/private/

@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'core/config.dart';
+import 'core/offline/sync.dart';
 import 'core/theme.dart';
 import 'screens/gate.dart';
 
@@ -11,7 +12,15 @@ Future<void> main() async {
   await clearStorageOnce();
   await AppTheme.loadSaved();
   if (AppConfig.isConfigured) {
-    await Supabase.initialize(url: AppConfig.supabaseUrl, publishableKey: AppConfig.supabaseAnonKey);
+    final sync = Sync.instance;
+    await sync.init(url: AppConfig.supabaseUrl, anonKey: AppConfig.supabaseAnonKey);
+    await Supabase.initialize(url: AppConfig.supabaseUrl, publishableKey: AppConfig.supabaseAnonKey, httpClient: sync.client);
+    sync.tokenOf = () => Supabase.instance.client.auth.currentSession?.accessToken;
+    sync.refreshToken = () async {
+      try {
+        await Supabase.instance.client.auth.refreshSession();
+      } catch (_) {}
+    };
   }
   runApp(const CleverPosApp());
 }

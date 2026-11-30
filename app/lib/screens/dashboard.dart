@@ -38,7 +38,8 @@ class DashboardScreen extends StatelessWidget {
               StatTile(label: 'Appointments', value: '${a['total'] ?? 0}', caption: '${a['completed'] ?? 0} completed, ${a['upcoming'] ?? 0} upcoming, ${a['cancelled'] ?? 0} cancelled', icon: FluentIcons.calendar, tone: 'violet'),
               StatTile(label: 'Low stock', value: '${low.length}', caption: d['expiring'] == 0 ? 'Items at or below minimum' : '${d['expiring']} expiring within 30 days', icon: FluentIcons.warning, tone: 'error'),
             ]),
-            if (month != null) ...[
+            // The server sends month figures to the owner only; check here too.
+            if (month != null && sess.isOwner) ...[
               const SizedBox(height: 16),
               Section('This month (1 to ${salonToday().day} ${fMonth(salonToday()).split(' ').first})'),
               TileGrid(children: [

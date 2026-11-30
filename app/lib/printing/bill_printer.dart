@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:pdf/pdf.dart';
@@ -23,6 +24,11 @@ Future<Uint8List> buildBillPdf({required Json invoice, required Json appointment
   }..remove('');
   final total = n(invoice['total']), paid = n(invoice['paid']);
   final created = salonTime(invoice['created_at']);
+  Uint8List? logo;
+  try {
+    final b64 = business['logo'];
+    logo = b64 is String && b64.isNotEmpty ? base64Decode(b64) : null;
+  } catch (_) {}
 
   pw.Widget row(String a, String b, {bool bold = false, double size = 8.5}) => pw.Padding(
         padding: const pw.EdgeInsets.symmetric(vertical: 1),
@@ -37,6 +43,10 @@ Future<Uint8List> buildBillPdf({required Json invoice, required Json appointment
   doc.addPage(pw.Page(
     pageFormat: PdfPageFormat.roll80.copyWith(marginLeft: 4 * PdfPageFormat.mm, marginRight: 4 * PdfPageFormat.mm, marginTop: 4 * PdfPageFormat.mm, marginBottom: 6 * PdfPageFormat.mm),
     build: (_) => pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: [
+      if (logo != null) ...[
+        pw.Center(child: pw.Image(pw.MemoryImage(logo), height: 18 * PdfPageFormat.mm, fit: pw.BoxFit.contain)),
+        pw.SizedBox(height: 4),
+      ],
       pw.Text(s(business['name']), textAlign: pw.TextAlign.center, style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold)),
       if (s(business['address']).isNotEmpty) pw.Text(s(business['address']), textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 8)),
       if (s(business['phone']).isNotEmpty) pw.Text('Tel: ${business['phone']}', textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 8)),

@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'offline/sync.dart';
+
 SupabaseClient get db => Supabase.instance.client;
 
 /// A message that is safe and useful to show to the person using the app.
@@ -18,6 +20,8 @@ class AppError implements Exception {
 
 AppError toAppError(Object e) {
   if (e is AppError) return e;
+  if (e is NotSavedOffline || e is NeedsInternet) return AppError(e.toString());
+  if (e is TimeoutException && e.message != null) return AppError(e.message!);
   if (e is PostgrestException) {
     var m = e.message;
     String? code;
@@ -87,8 +91,7 @@ DateTime dayStartUtc(DateTime localDay) =>
     DateTime.utc(localDay.year, localDay.month, localDay.day).subtract(const Duration(hours: 5, minutes: 30));
 
 /// Converts a server timestamp to salon wall-clock time.
-DateTime salonTime(dynamic iso) =>
-    DateTime.parse('$iso').toUtc().add(const Duration(hours: 5, minutes: 30));
+DateTime salonTime(dynamic iso) => toSalon(DateTime.parse('$iso'));
 
 /// Builds an ISO timestamp from a salon wall-clock date and time.
 String salonIso(DateTime day, int minutesOfDay) => DateTime.utc(day.year, day.month, day.day)
@@ -96,8 +99,21 @@ String salonIso(DateTime day, int minutesOfDay) => DateTime.utc(day.year, day.mo
     .subtract(const Duration(hours: 5, minutes: 30))
     .toIso8601String();
 
+/// Sri Lanka time (Asia/Colombo, UTC+5:30), whatever the computer's own
+/// time zone is set to.
+const salonOffset = Duration(hours: 5, minutes: 30);
+
+/// Any moment shown as Sri Lanka wall-clock time.
+DateTime toSalon(DateTime t) {
+  final u = t.toUtc().add(salonOffset);
+  return DateTime(u.year, u.month, u.day, u.hour, u.minute, u.second);
+}
+
+/// The current Sri Lanka time.
+DateTime salonNow() => toSalon(DateTime.now());
+
 DateTime salonToday() {
-  final t = DateTime.now().toUtc().add(const Duration(hours: 5, minutes: 30));
+  final t = salonNow();
   return DateTime(t.year, t.month, t.day);
 }
 

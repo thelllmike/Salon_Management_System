@@ -1,11 +1,16 @@
+import 'dart:io';
+
 import 'package:fluent_ui/fluent_ui.dart';
 
 import '../core/api.dart';
 import '../core/format.dart';
+import '../core/offline/sync.dart';
 import '../core/session.dart';
 import '../printing/bill_printer.dart';
+import '../printing/bill_share.dart';
 import '../widgets/common.dart';
 import 'appointments.dart';
+import 'customers.dart' show safeSearch, searchCustomers;
 
 /// Service completion and payment.
 class CheckoutScreen extends StatefulWidget {
@@ -18,6 +23,39 @@ class CheckoutScreen extends StatefulWidget {
 class _CheckoutScreenState extends State<CheckoutScreen> {
   String? _open;
   int _v = 0;
+  String _q = '';
+
+  static const _apptCols = 'id,code,customer_id,starts_at,status,customers(full_name,phone),invoices(code,status,total,paid)';
+
+  /// Search mode: past and present visits by customer name, phone or ID,
+  /// appointment number (A00012) or bill number (INV-000012).
+  Future<List<Json>> _search(String q) => run(() async {
+        final t = safeSearch(q);
+        final found = await Future.wait([
+          searchCustomers(t, limit: 30),
+          db.from('appointments').select(_apptCols).ilike('code', '%$t%').order('starts_at', ascending: false).limit(20),
+          db.from('invoices').select('appointment_id').ilike('code', '%$t%').limit(20),
+        ]);
+        final custIds = [for (final c in found[0]) s(c['id'])];
+        final billAppts = [for (final i in rows(found[2])) if (i['appointment_id'] != null) s(i['appointment_id'])];
+        final more = await Future.wait([
+          if (custIds.isNotEmpty)
+            db.from('appointments').select(_apptCols).inFilter('customer_id', custIds)
+                .inFilter('status', ['arrived', 'in_progress', 'completed']).order('starts_at', ascending: false).limit(40),
+          if (billAppts.isNotEmpty) db.from('appointments').select(_apptCols).inFilter('id', billAppts),
+        ]);
+        final out = <String, Json>{};
+        for (final a in [...rows(found[1]), for (final r in more) ...rows(r)]) {
+          out[s(a['id'])] = a;
+        }
+        final list = out.values.toList()..sort((a, b) => s(b['starts_at']).compareTo(s(a['starts_at'])));
+        // Customers found who have no visit yet: offer to start a bill for them.
+        final seen = {for (final a in list) s(a['customer_id'])};
+        for (final c in found[0]) {
+          if (!seen.contains(s(c['id']))) list.add({'_customer': c});
+        }
+        return list;
+      });
 
   @override
   void initState() {
@@ -25,7 +63,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     _open = widget.appointmentId;
   }
 
-  Future<List<Json>> _queue() => run(() async {
+  Future<List<Json>> _queue() => _q.trim().length >= 2 ? _search(_q) : run(() async {
         final today = salonToday();
         final r = await Future.wait([
           db.from('appointments')
@@ -56,40 +94,90 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     return PageFrame(
       title: 'Billing',
       scroll: false,
-      actions: [Button(onPressed: () => setState(() => _v++), child: const Text('Refresh'))],
+      actions: [
+        FilledButton(
+          onPressed: () async {
+            final id = await walkInDialog(context);
+            if (id != null && mounted) {
+              setState(() {
+                _open = id;
+                _v++;
+              });
+            }
+          },
+          child: const Text('Walk-in bill'),
+        ),
+        Button(onPressed: () => setState(() => _v++), child: const Text('Refresh')),
+      ],
       child: LayoutBuilder(builder: (context, c) {
         final list = Loader<List<Json>>(
-          key: ValueKey('q$_v'),
+          key: ValueKey('q$_v-$_q'),
           load: _queue,
           builder: (context, q, _) => SimpleTable(
             expand: true,
-            empty: 'No customers waiting. Mark a customer as arrived in Appointments to start.',
+            empty: _q.trim().length >= 2 ? 'No bills or visits found for "${_q.trim()}".' : 'No customers waiting. Click Walk-in bill for a customer without a booking, or mark a booked customer as arrived in Appointments.',
             columns: const [Col('Time', width: 56), Col('Customer', flex: 3), Col('Status', width: 104)],
             rows: [
               for (final a in q)
                 () {
+                  final c = a['_customer'] as Map?;
+                  if (c != null) {
+                    return <Widget>[
+                      Text('–', style: tCaption),
+                      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(s(c['full_name']), overflow: TextOverflow.ellipsis),
+                        Text('${c['code']} · ${c['phone']} · no visits yet', style: tCaption),
+                      ]),
+                      const StatusChip('pending', label: 'Start bill'),
+                    ];
+                  }
                   final inv = rows(a['invoices']).where((i) => i['status'] != 'void').toList();
                   final status = inv.isEmpty ? s(a['status']) : s(inv.first['status']);
                   return <Widget>[
-                    Text(hm(salonTime(a['starts_at']))),
+                    () {
+                      final at = salonTime(a['starts_at']);
+                      final today = isoDate(at) == isoDate(salonToday());
+                      return today
+                          ? Text(hm(at))
+                          : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              Text('${at.day} ${fMonth(at).substring(0, 3)}'),
+                              Text(hm(at), style: tCaption),
+                            ]);
+                    }(),
                     Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text(s((a['customers'] as Map?)?['full_name']), overflow: TextOverflow.ellipsis),
-                      Text(inv.isEmpty ? s(a['code']) : '${a['code']} · balance ${rs(n(inv.first['total']) - n(inv.first['paid']))}', style: tCaption),
+                      Text(inv.isEmpty ? s(a['code']) : '${a['code']}${inv.first['code'] == null ? '' : ' · ${inv.first['code']}'} · balance ${rs(n(inv.first['total']) - n(inv.first['paid']))}', style: tCaption),
                     ]),
                     StatusChip(status, label: inv.isNotEmpty && status == 'open' ? 'Unpaid' : null),
                   ];
                 }(),
             ],
             selected: q.indexWhere((a) => a['id'] == _open),
-            onTap: (i) => setState(() => _open = s(q[i]['id'])),
+            onTap: (i) async {
+              final c = q[i]['_customer'] as Map?;
+              if (c == null) return setState(() => _open = s(q[i]['id']));
+              // No visit yet: start a walk-in bill with this customer already chosen.
+              final id = await walkInDialog(context, customer: Json.from(c));
+              if (id != null && mounted) {
+                setState(() {
+                  _open = id;
+                  _v++;
+                });
+              }
+            },
           ),
         );
+        final listWithSearch = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          SearchField(hint: 'Search name, phone, A00012 or INV-000012', onSearch: (v) => setState(() => _q = v)),
+          const SizedBox(height: 8),
+          Expanded(child: list),
+        ]);
         final detail = _open == null
             ? CardBox(child: Empty('Choose a customer on the left to complete their services and take payment.'))
             : CheckoutPanel(key: ValueKey('$_open-$_v'), appointmentId: _open!, onChanged: () => setState(() => _v++));
         if (c.maxWidth < 900) {
           return _open == null
-              ? list
+              ? listWithSearch
               : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   Align(alignment: Alignment.centerLeft, child: Button(onPressed: () => setState(() => _open = null), child: const Text('Back to list'))),
                   const SizedBox(height: 8),
@@ -97,7 +185,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 ]);
         }
         return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          SizedBox(width: 340, child: list),
+          SizedBox(width: 340, child: listWithSearch),
           const SizedBox(width: 16),
           Expanded(child: SingleChildScrollView(child: detail)),
         ]);
@@ -131,10 +219,12 @@ class _CheckoutPanelState extends State<CheckoutPanel> {
   void initState() {
     super.initState();
     _load();
+    Sync.instance.dataVersion.addListener(_load);
   }
 
   @override
   void dispose() {
+    Sync.instance.dataVersion.removeListener(_load);
     _discount.dispose();
     _pay.dispose();
     _ref.dispose();
@@ -164,6 +254,7 @@ class _CheckoutPanelState extends State<CheckoutPanel> {
                 .maybeSingle(),
             db.from('payments').select('amount').eq('appointment_id', widget.appointmentId).eq('kind', 'advance'),
           ]));
+      if (!mounted) return;
       final a = Json.from(r[0] as Map);
       a['advance_total'] = rows(r[4]).fold<double>(0, (t, p) => t + n(p['amount']));
       setState(() {
@@ -182,7 +273,8 @@ class _CheckoutPanelState extends State<CheckoutPanel> {
         _error = null;
       });
     } catch (e) {
-      setState(() => _error = toAppError(e).message);
+      // A background refresh that fails keeps what is on screen.
+      if (mounted && _a == null) setState(() => _error = toAppError(e).message);
     }
   }
 
@@ -203,7 +295,11 @@ class _CheckoutPanelState extends State<CheckoutPanel> {
         'p_staff': [for (final e in shares.entries) {'employee_id': e.key, 'share': e.value, 'role': 'performed'}],
         'p_stock_override_reason': ?override,
       });
-      if (mounted) toast(context, 'Service completed. Commission ${rs(n(res['commission']))}, product cost ${rs(n(res['product_cost']))}.');
+      if (mounted) {
+        res['offline'] == true
+            ? toastQueued(context)
+            : toast(context, 'Service completed. Commission ${rs(n(res['commission']))}, product cost ${rs(n(res['product_cost']))}.');
+      }
       widget.onChanged();
     } on AppError catch (e) {
       if (!mounted) return;
@@ -267,6 +363,59 @@ class _CheckoutPanelState extends State<CheckoutPanel> {
     if (r == null || !mounted) return;
     if (await attempt(context, () => rpc<dynamic>('cp_reverse_service', {'p_as_id': x['id'], 'p_reason': r}), success: 'Service reversed.')) {
       widget.onChanged();
+    }
+  }
+
+  Future<void> _savePdf(Json inv, Json a) async {
+    try {
+      final f = await saveBillPdf(inv, a);
+      await showInFolder(f);
+      if (mounted) toast(context, 'Saved ${f.uri.pathSegments.last} in Downloads > Clever POS Bills.');
+    } catch (e) {
+      if (mounted) toast(context, 'Could not save the PDF: ${toAppError(e).message}', error: true);
+    }
+  }
+
+  /// Saves the PDF, puts it on the clipboard and opens the customer's chat
+  /// with the message typed in. WhatsApp does not let apps attach files, so
+  /// the person pastes it (Cmd+V / Ctrl+V) and presses Send.
+  Future<void> _whatsApp(Json inv, Json a) async {
+    final c = (a['customers'] as Map?) ?? const {};
+    var number = waPhone(s(c['phone']));
+    if (number == null) {
+      final typed = await askText(context, 'WhatsApp number', 'Customer\'s mobile number', action: 'Open WhatsApp', initial: '07');
+      if (typed == null) return;
+      number = waPhone(typed);
+      if (number == null) {
+        if (mounted) toast(context, 'Enter a Sri Lankan mobile number, for example 077 123 4567.', error: true);
+        return;
+      }
+    }
+    try {
+      final f = await saveBillPdf(inv, a);
+      if (mounted) toast(context, 'Preparing the bill link…');
+      final (link, linkProblem) = await billLink(f, inv);
+      final copied = await copyFileToClipboard(f);
+      final opened = await openWhatsApp(number, billMessage(inv, a, link: link));
+      if (!copied) await showInFolder(f);
+      if (!mounted) return;
+      final paste = Platform.isMacOS ? 'Cmd+V' : 'Ctrl+V';
+      displayInfoBar(context, duration: const Duration(seconds: 12), builder: (context, close) => InfoBar(
+            title: Text(opened ? 'WhatsApp opened' : 'Could not open WhatsApp'),
+            content: Text(!opened
+                ? 'Install WhatsApp on this computer, or open web.whatsapp.com. The bill is saved in Downloads > Clever POS Bills.'
+                : [
+                    if (link != null) 'The message has a link to the bill PDF. Press Send.',
+                    if (link == null) ?linkProblem,
+                    if (copied) '${link != null ? 'To also attach the PDF itself' : 'To attach the PDF'}, press $paste in the chat.',
+                    if (!copied) 'Drag the bill PDF from the folder that opened into the chat.',
+                  ].join(' ')),
+            severity: opened ? InfoBarSeverity.success : InfoBarSeverity.warning,
+            isLong: true,
+            onClose: close,
+          ));
+    } catch (e) {
+      if (mounted) toast(context, 'Could not prepare the bill: ${toAppError(e).message}', error: true);
     }
   }
 
@@ -482,6 +631,14 @@ class _CheckoutPanelState extends State<CheckoutPanel> {
           Button(
             onPressed: () => attempt(context, () => printBill(inv, a)),
             child: const Row(mainAxisSize: MainAxisSize.min, children: [Icon(FluentIcons.print, size: 14), SizedBox(width: 6), Text('Print bill')]),
+          ),
+          Button(
+            onPressed: () => _savePdf(inv, a),
+            child: const Row(mainAxisSize: MainAxisSize.min, children: [Icon(FluentIcons.pdf, size: 14), SizedBox(width: 6), Text('Save PDF')]),
+          ),
+          Button(
+            onPressed: () => _whatsApp(inv, a),
+            child: const Row(mainAxisSize: MainAxisSize.min, children: [Icon(FluentIcons.chat, size: 14), SizedBox(width: 6), Text('WhatsApp bill')]),
           ),
           if (inv['status'] == 'open')
             FilledButton(onPressed: _busy || balance <= 0 ? null : () => _takePayment(balance), child: Text('Take payment ${rs(numOrNull(_pay.text) ?? balance)}')),

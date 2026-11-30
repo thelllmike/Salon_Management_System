@@ -40,7 +40,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
   }
 
   Future<void> _add() async {
-    final id = await editCustomer(context);
+    final id = await editCustomer(context, null, _q);
     if (id != null) {
       setState(() {
         _open = id;
@@ -109,9 +109,14 @@ class _CustomersScreenState extends State<CustomersScreen> {
 }
 
 /// Register or edit. Returns the customer id when saved.
-Future<String?> editCustomer(BuildContext context, [Json? c]) async {
-  final name = TextEditingController(text: s(c?['full_name']));
-  final phone = TextEditingController(text: s(c?['phone']));
+/// [typed] is what was typed in a search box before clicking Register: a
+/// phone number fills Phone, anything else fills Full name.
+Future<String?> editCustomer(BuildContext context, [Json? c, String typed = '']) async {
+  typed = typed.trim();
+  if (RegExp(r'^[A-Za-z]\d{3,}$').hasMatch(typed)) typed = ''; // a customer ID, not a name
+  final typedIsPhone = typed.isNotEmpty && RegExp(r'^[\d\s+()-]+$').hasMatch(typed);
+  final name = TextEditingController(text: c == null ? (typedIsPhone ? '' : typed) : s(c['full_name']));
+  final phone = TextEditingController(text: c == null ? (typedIsPhone ? typed : '') : s(c['phone']));
   final notes = TextEditingController(text: s(c?['notes']));
   final allergies = TextEditingController(text: s(c?['allergies']));
   DateTime? birthday = c?['birthday'] == null ? null : DateTime.parse(s(c!['birthday']));
@@ -160,9 +165,9 @@ Future<String?> editCustomer(BuildContext context, [Json? c]) async {
           Field('Allergies and sensitivities', allergies, hint: 'Shown as an alert'),
           Field('Notes', notes, lines: 2),
           Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Checkbox(checked: marketing, onChanged: (v) => set(() => marketing = v ?? false), content: const Text('Agrees to offers by WhatsApp or SMS')),
+            CheckLine(checked: marketing, onChanged: (v) => set(() => marketing = v ?? false), label: 'Agrees to offers by WhatsApp or SMS'),
             const SizedBox(height: 8),
-            Checkbox(checked: photo, onChanged: (v) => set(() => photo = v ?? false), content: const Text('Agrees to before and after photos')),
+            CheckLine(checked: photo, onChanged: (v) => set(() => photo = v ?? false), label: 'Agrees to before and after photos'),
           ]),
         ]),
       );
@@ -367,14 +372,14 @@ Future<bool> consultationForm(BuildContext context, Json customer, String type, 
           const SizedBox(height: 12),
           FormGrid(children: [for (final f in fields) Field(f, ctl[f]!, lines: 2, enabled: !locked)]),
           const SizedBox(height: 12),
-          Checkbox(
+          CheckLine(
             checked: consent,
             onChanged: locked ? null : (v) => set(() => consent = v ?? false),
-            content: const Text('The customer has read and agreed to the treatment and this record'),
+            label: 'The customer has read and agreed to the treatment and this record',
           ),
           if (!locked) ...[
             const SizedBox(height: 8),
-            Checkbox(checked: sign, onChanged: (v) => set(() => sign = v ?? false), content: const Text('Sign and lock now (cannot be edited after)')),
+            CheckLine(checked: sign, onChanged: (v) => set(() => sign = v ?? false), label: 'Sign and lock now (cannot be edited after)'),
           ],
           const SizedBox(height: 8),
           Text('This record supports, and does not replace, professional assessment or medical advice.', style: tCaption),

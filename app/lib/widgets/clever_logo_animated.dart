@@ -169,7 +169,9 @@ class CleverLogoAnimatedState extends State<CleverLogoAnimated>
 
           if (!widget.showText) return mark;
 
-          return Row(
+          return FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               mark,
@@ -190,6 +192,7 @@ class CleverLogoAnimatedState extends State<CleverLogoAnimated>
                 ],
               ),
             ],
+          ),
           );
         },
       ),

@@ -1,0 +1,58 @@
+name: Windows build
+
+# Builds the Windows app (clever_salon_pos.exe) and attaches it as a
+# downloadable zip on the run page. Runs on every push to a feature/* or
+# release/* branch, and can be started by hand from the Actions tab.
+#
+# Needs repository secrets SUPABASE_URL and SUPABASE_ANON_KEY
+# (optional: SUPPORT_PHONE). Settings > Secrets and variables > Actions.
+
+on:
+  push:
+    branches: ['feature/**', 'release/**']
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.1
+          cache: true
+
+      - name: Write supabase.json from secrets
+        shell: pwsh
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          SUPPORT_PHONE: ${{ secrets.SUPPORT_PHONE }}
+        run: |
+          if (-not $env:SUPABASE_URL -or -not $env:SUPABASE_ANON_KEY) {
+            Write-Error "Repository secrets SUPABASE_URL and SUPABASE_ANON_KEY are not set."
+            exit 1
+          }
+          @{ SUPABASE_URL = $env:SUPABASE_URL; SUPABASE_ANON_KEY = $env:SUPABASE_ANON_KEY; SUPPORT_PHONE = "$env:SUPPORT_PHONE" } |
+            ConvertTo-Json | Set-Content -Encoding utf8 supabase.json
+
+      - run: flutter pub get
+
+      - run: flutter build windows --release --dart-define-from-file=supabase.json
+
+      - name: Remove keys file
+        if: always()
+        shell: pwsh
+        run: Remove-Item -ErrorAction SilentlyContinue supabase.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CleverProjectPOS_Windows
+          path: app/build/windows/x64/runner/Release/
+          if-no-files-found: error
+          retention-days: 30

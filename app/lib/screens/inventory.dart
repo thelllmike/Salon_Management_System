@@ -2,6 +2,7 @@ import 'package:fluent_ui/fluent_ui.dart';
 
 import '../core/api.dart';
 import '../core/format.dart';
+import '../printing/label_printer.dart';
 import '../widgets/common.dart';
 import 'staff.dart' show Tabs;
 
@@ -72,8 +73,8 @@ class _InventoryScreenState extends State<InventoryScreen> {
                               Text([s(p['code']), s(p['category']), s((p['suppliers'] as Map?)?['name'])].where((e) => e.isNotEmpty).join(' · '), style: tCaption),
                             ]),
                             Text(s(p['brand'])),
-                            Row(mainAxisSize: MainAxisSize.min, children: [
-                              if (low) ...[const StatusChip('low', label: 'Low'), const SizedBox(width: 6)],
+                            Wrap(spacing: 6, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                              if (low) const StatusChip('low', label: 'Low'),
                               Text('${qty(n(p['qty_on_hand']))} ${p['usage_unit']}'),
                             ]),
                             Text(qty(n(p['min_stock']))),
@@ -83,6 +84,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                               Button(onPressed: () async { if (await receiveStock(context, p)) reload(); }, child: const Text('Receive')),
                               Button(onPressed: () async { if (await adjustStock(context, p)) reload(); }, child: const Text('Adjust')),
                               Button(onPressed: () => showDialog(context: context, builder: (_) => _History(product: p)), child: const Text('History')),
+                              Button(onPressed: () async { if (await barcodeDialog(context, p)) reload(); }, child: const Text('Barcode')),
                             ]),
                           ];
                         }(),
@@ -239,4 +241,70 @@ class _History extends StatelessWidget {
       actions: [Button(onPressed: () => Navigator.pop(context), child: const Text('Close'))],
     );
   }
+}
+
+/// A new product code, used when a product has none yet. Digits only, so any
+/// scanner and keyboard layout reads it the same way.
+String newProductCode() {
+  final t = DateTime.now().millisecondsSinceEpoch % 100000000;
+  return '20${t.toString().padLeft(8, '0')}';
+}
+
+/// Prints barcode stickers for a product. Gives it a code first if it has none.
+/// Returns true when a new code was saved.
+Future<bool> barcodeDialog(BuildContext context, Json p) async {
+  final hadCode = s(p['code']).trim().isNotEmpty;
+  final code = TextEditingController(text: hadCode ? s(p['code']).trim() : newProductCode());
+  final copies = TextEditingController(text: '1');
+  var size = LabelSize.sticker50x25;
+  var price = n(p['sale_price']) > 0;
+  var saved = false;
+  await openForm(
+    context,
+    StatefulBuilder(builder: (context, set) => FormDialog(
+          title: 'Barcode for ${p['name']}',
+          saveLabel: 'Print labels',
+          onSave: () async {
+            final c = code.text.trim();
+            if (c.isEmpty) throw AppError('Enter a code for the barcode.');
+            if (!RegExp(r'^[\x20-\x7E]+$').hasMatch(c)) throw AppError('Use only English letters, numbers and simple symbols in the code.');
+            final count = int.tryParse(copies.text.trim()) ?? 0;
+            if (count < 1 || count > 500) throw AppError('Enter how many labels to print (1 to 500).');
+            if (c != s(p['code']).trim()) {
+              final same = await run(() => db.from('products').select('name').eq('code', c).neq('id', p['id']).limit(1));
+              if (same.isNotEmpty) throw AppError('${same.first['name']} already uses the code $c.');
+              await run(() => db.from('products').update({'code': c}).eq('id', p['id']));
+              saved = true;
+            }
+            await printLabels(
+              List.filled(count, LabelItem(name: s(p['name']), code: c, price: price ? n(p['sale_price']) : null)),
+              size: size,
+              showPrice: price,
+            );
+          },
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            FormGrid(children: [
+              Field('Code in the barcode', code, hint: 'Scan the maker\'s barcode here to reuse it'),
+              Field('How many labels', copies, number: true),
+              Pick<LabelSize>(
+                label: 'Sticker size',
+                value: size,
+                items: {for (final x in LabelSize.values) x: x.label},
+                onChanged: (v) => set(() => size = v ?? size),
+              ),
+              CheckLine(checked: price, onChanged: (v) => set(() => price = v ?? price), label: 'Show the selling price on the label'),
+            ]),
+            const SizedBox(height: 8),
+            Text(
+              hadCode
+                  ? 'The barcode uses this product\'s code. Scanning it types the code, so you can find the product by scanning.'
+                  : 'This product had no code, so a new one was made. It is saved to the product when you print.',
+              style: tCaption,
+            ),
+          ]),
+        )),
+  );
+  code.dispose();
+  copies.dispose();
+  return saved;
 }
