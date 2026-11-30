@@ -129,7 +129,13 @@ class Fixtures {
   /// Set to make the next rpc of this name fail with this message.
   final rpcErrors = <String, String>{};
 
+  /// postgrest needs `response.request` set, as a real client does.
   http.Client client() => MockClient((req) async {
+        final r = await _handle(req);
+        return http.Response.bytes(r.bodyBytes, r.statusCode, headers: r.headers, request: req);
+      });
+
+  Future<http.Response> _handle(http.Request req) async {
         final path = req.url.path;
         calls.add('${req.method} $path${req.url.query.isEmpty ? '' : '?${req.url.query}'}');
         if (req.body.isNotEmpty) bodies['${req.method} $path'] = jsonDecode(req.body);
@@ -152,7 +158,7 @@ class Fixtures {
           return _json((req.headers['Prefer'] ?? '').contains('return=representation') ? [row] : null, 201);
         }
         return _json({}, 200);
-      });
+  }
 
   static http.Response _json(Object? v, [int status = 200]) =>
       http.Response(v == null ? '' : jsonEncode(v), status, headers: {'content-type': 'application/json; charset=utf-8'});

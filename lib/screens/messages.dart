@@ -123,7 +123,7 @@ Future<bool> _editTemplate(BuildContext context, [Json? t]) {
             const SizedBox(height: 12),
             Field('Text. Use {name}, {salon}, {date}, {time}', body, lines: 4),
             const SizedBox(height: 12),
-            Checkbox(checked: approved, onChanged: (v) => set(() => approved = v ?? false), content: const Text('Approved for use')),
+            CheckLine(checked: approved, onChanged: (v) => set(() => approved = v ?? false), label: 'Approved for use'),
           ]),
         )),
   );
@@ -181,10 +181,10 @@ Future<bool> _compose(BuildContext context, List<Json> templates) async {
             ),
           ),
           for (final c in found)
-            Checkbox(
+            CheckLine(
               checked: picked.containsKey(s(c['id'])),
               onChanged: (v) => set(() => v == true ? picked[s(c['id'])] = c : picked.remove(s(c['id']))),
-              content: Text('${c['full_name']} · ${c['phone']}${promo && c['marketing_consent'] != true ? ' (no offers consent: will be skipped)' : ''}'),
+              label: ('${c['full_name']} · ${c['phone']}${promo && c['marketing_consent'] != true ? ' (no offers consent: will be skipped)' : ''}'),
             ),
         ]),
       );

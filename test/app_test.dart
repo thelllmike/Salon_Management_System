@@ -297,7 +297,7 @@ void main() {
       expect(find.text('Rs. 7,750'), findsOneWidget);
       await t.tap(find.text('Keratin treatment'));
       await settle(t, 6);
-      expect(find.text('Gross profit'), findsOneWidget);
+      expect(find.descendant(of: find.byType(ContentDialog), matching: find.text('Gross profit')), findsOneWidget);
       await t.tap(find.text('Go back'));
       await settle(t, 3);
       await unmount(t);

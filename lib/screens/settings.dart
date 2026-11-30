@@ -1,12 +1,16 @@
 import 'package:fluent_ui/fluent_ui.dart';
+import 'package:file_selector/file_selector.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/api.dart';
 import '../core/config.dart';
 import '../core/format.dart';
+import '../core/logo.dart';
+import '../core/offline/sync.dart';
 import '../core/session.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
+import '../widgets/sync_status.dart';
 import 'staff.dart' show Tabs;
 
 const roleNames = {'owner': 'Owner', 'manager': 'Manager', 'receptionist': 'Receptionist', 'staff': 'Hairdresser / Therapist'};
@@ -52,6 +56,38 @@ class _SalonState extends State<_Salon> {
   late final ends = TextEditingController(text: s(b['work_ends']).padRight(5).substring(0, 5));
   bool _busy = false;
 
+  Future<void> _setLogo(String? b64) async {
+    setState(() => _busy = true);
+    final ok = await attempt(
+      context,
+      () async {
+        try {
+          await run(() => db.from('businesses').update({'logo': b64}).eq('id', b['id']));
+        } on AppError catch (e) {
+          if (e.message.contains("'logo'")) {
+            throw AppError('The logo is not set up on the server yet. Run supabase/06_salon_logo.sql in the Supabase SQL Editor once, then try again.');
+          }
+          rethrow;
+        }
+      },
+      success: b64 == null ? 'Logo removed.' : 'Logo saved. It now prints on bills.',
+    );
+    if (ok) await Session.instance.refreshQuietly();
+    if (mounted) setState(() => _busy = false);
+  }
+
+  Future<void> _pickLogo() async {
+    final f = await openFile(acceptedTypeGroups: const [
+      XTypeGroup(label: 'Pictures', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp']),
+    ]);
+    if (f == null) return;
+    try {
+      await _setLogo(await logoForSaving(await f.readAsBytes()));
+    } catch (e) {
+      if (mounted) toast(context, 'That picture could not be used. Choose a PNG or JPG file.', error: true);
+    }
+  }
+
   @override
   void dispose() {
     for (final c in [name, phone, address, email, footer, rate, starts, ends]) {
@@ -85,6 +121,29 @@ class _SalonState extends State<_Salon> {
       left: CardBox(
         title: 'Salon details (printed on bills)',
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          InfoLabel(
+            label: 'Salon logo',
+            child: Row(children: [
+              Container(
+                width: 72,
+                height: 72,
+                decoration: BoxDecoration(color: pal.subtle, borderRadius: BorderRadius.circular(8), border: Border.all(color: pal.line)),
+                padding: const EdgeInsets.all(6),
+                child: salonLogo() == null
+                    ? Icon(FluentIcons.photo2, color: pal.inkMuted)
+                    : Image.memory(salonLogo()!, fit: BoxFit.contain, gaplessPlayback: true),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                  Button(onPressed: _busy ? null : _pickLogo, child: Text(salonLogo() == null ? 'Choose logo…' : 'Change logo…')),
+                  if (salonLogo() != null) Button(onPressed: _busy ? null : () => _setLogo(null), child: const Text('Remove')),
+                  Text('Printed at the top of bills and bill PDFs. A square PNG works best.', style: tCaption),
+                ]),
+              ),
+            ]),
+          ),
+          const SizedBox(height: 12),
           FormGrid(children: [
             Field('Salon name', name),
             Field('Phone', phone),
@@ -288,9 +347,12 @@ class _Device extends StatelessWidget {
   const _Device();
   @override
   Widget build(BuildContext context) {
-    return CardBox(
-      title: 'This computer',
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      const CardBox(title: 'Offline and sync', child: SyncPanel()),
+      const SizedBox(height: 16),
+      CardBox(
+        title: 'This computer',
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('Theme', style: tStrong),
         const SizedBox(height: 8),
         Wrap(spacing: 6, children: [
@@ -300,11 +362,16 @@ class _Device extends StatelessWidget {
         const SizedBox(height: 20),
         Text('Clear storage', style: tStrong),
         const SizedBox(height: 4),
-        Text('Removes the saved login and settings from this computer only. Salon data in the database is not touched.', style: tCaption),
+        Text('Removes the saved login, settings and offline copy from this computer only. Salon data in the database is not touched.', style: tCaption),
         const SizedBox(height: 8),
         Button(
           onPressed: () async {
+            final w = Sync.instance.waiting + Sync.instance.failed;
+            if (w > 0) {
+              return toast(context, '$w change${w == 1 ? ' has' : 's have'} not been sent to the server yet. Sync them (or discard them) first.', error: true);
+            }
             if (!await confirm(context, 'Clear storage', 'Sign out and clear saved settings on this computer?', action: 'Clear and sign out', danger: true)) return;
+            await Sync.instance.clearAll();
             await db.auth.signOut();
             final prefs = await SharedPreferences.getInstance();
             await prefs.clear();
@@ -313,7 +380,8 @@ class _Device extends StatelessWidget {
           },
           child: const Text('Clear storage on this computer'),
         ),
-      ]),
-    );
+        ]),
+      ),
+    ]);
   }
 }

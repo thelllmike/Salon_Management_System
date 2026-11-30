@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' show AuthChangeEvent, Au
 import '../core/api.dart';
 import '../core/config.dart';
 import '../core/format.dart';
+import '../core/offline/sync.dart';
 import '../core/session.dart';
 import '../core/theme.dart';
 import '../widgets/clever_logo_animated.dart';
@@ -48,9 +49,36 @@ class _GateState extends State<Gate> {
   Widget build(BuildContext context) {
     if (!_signedIn) return const LoginScreen();
     return ListenableBuilder(
-      listenable: _session,
+      listenable: Listenable.merge([_session, Sync.instance]),
       builder: (context, _) {
         final s = _session;
+        if (Sync.instance.store.otherCopyOpen) {
+          return const Notice(
+            icon: FluentIcons.warning,
+            title: 'Clever POS is already open',
+            message: 'Another Clever POS window is already running on this computer. Use that one and close this window, '
+                'so the same change is never sent twice.',
+          );
+        }
+        if (Sync.instance.offlineTooLong) {
+          return Notice(
+            icon: FluentIcons.cloud_not_synced,
+            title: 'Connect to the internet',
+            message: 'This computer has been offline for more than ${Sync.offlineLimit.inDays} days. '
+                'Connect once so the account can be checked and your changes sent. Nothing has been lost.',
+            actions: [
+              FilledButton(
+                onPressed: () async {
+                  if (await Sync.instance.probe()) {
+                    await s.load();
+                    await Sync.instance.syncNow();
+                  }
+                },
+                child: const Text('Try again'),
+              ),
+            ],
+          );
+        }
         if (s.data == null) {
           if (s.error != null) {
             return Notice(
@@ -246,7 +274,7 @@ String? trialText() {
   if (s.license != 'trial') return null;
   final d = s.daysLeft ?? 0;
   final ends = s.business['trial_ends_at'];
-  return 'Free trial: $d day${d == 1 ? '' : 's'} left${ends != null ? ' (ends ${fDate(DateTime.parse('$ends').toLocal())})' : ''}. Contact Clever Project to activate.';
+  return 'Free trial: $d day${d == 1 ? '' : 's'} left${ends != null ? ' (ends ${fDate(salonTime(ends))})' : ''}. Contact Clever Project to activate.';
 }
 
 class SetupMissing extends StatelessWidget {

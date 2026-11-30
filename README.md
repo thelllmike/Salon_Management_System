@@ -14,7 +14,9 @@ flutter pub get
 flutter run -d windows --dart-define-from-file=supabase.json   # or -d macos
 ```
 
-Windows release: double-click `build_windows.bat` (output in `dist/`).
+Windows release, either:
+- **GitHub Actions (no Windows PC needed):** every push to a `feature/…` or `release/…` branch runs **Actions → Windows build**. Download **CleverProjectPOS_Windows** from the run's Summary page, unzip, run `clever_salon_pos.exe` (keep the folder's files together). Needs repository secrets `SUPABASE_URL` and `SUPABASE_ANON_KEY` (optional `SUPPORT_PHONE`).
+- **On a Windows PC:** double-click `build_windows.bat` (output in `dist/`).
 
 The Supabase database scripts (schema, rules, licensing) and the developer dashboard are kept separately.
 

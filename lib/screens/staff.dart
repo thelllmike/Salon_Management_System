@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:fluent_ui/fluent_ui.dart';
 
 import '../core/api.dart';
@@ -40,6 +42,14 @@ class _StaffScreenState extends State<StaffScreen> {
               if (await editEmployee(context)) setState(() => _v++);
             },
             child: const Text('Add staff member'),
+          ),
+        if (_tab == 0)
+          FilledButton(
+            onPressed: () async {
+              await cardTapDialog(context);
+              setState(() => _v++);
+            },
+            child: const Text('Card tap'),
           ),
         if (_tab == 0) SizedBox(width: 150, child: DatePicker(selected: _day, onChanged: (d) => setState(() => _day = DateTime(d.year, d.month, d.day)))),
       ],
@@ -87,6 +97,7 @@ Future<bool> editEmployee(BuildContext context, [Json? e]) async {
   final ot = TextEditingController(text: numText(e?['overtime_rate']));
   DateTime joined = e?['joined_on'] == null ? salonToday() : DateTime.parse(s(e!['joined_on']));
   bool active = (e?['status'] ?? 'active') == 'active';
+  final card = TextEditingController(text: s(e?['card_id']));
   return openForm(
     context,
     StatefulBuilder(builder: (context, set) => FormDialog(
@@ -100,16 +111,26 @@ Future<bool> editEmployee(BuildContext context, [Json? e]) async {
               'joined_on': isoDate(joined),
               'status': active ? 'active' : 'inactive',
               'commission_rate': numOrNull(rate.text),
+              // Only sent once the card column exists (05_nfc_cards.sql), or when a card is given.
+              if (e?.containsKey('card_id') == true || card.text.trim().isNotEmpty) 'card_id': normCard(card.text).isEmpty ? null : normCard(card.text),
               if (owner) ...{
                 'basic_salary': numOr0(basic.text),
                 'allowances': numOr0(allow.text),
                 'overtime_rate': numOr0(ot.text),
               },
             };
-            if (e == null) {
-              await run(() => db.from('employees').insert(data));
-            } else {
-              await run(() => db.from('employees').update(data).eq('id', e['id']));
+            try {
+              if (e == null) {
+                await run(() => db.from('employees').insert(data));
+              } else {
+                await run(() => db.from('employees').update(data).eq('id', e['id']));
+              }
+            } on AppError catch (x) {
+              if (x.message.contains('card_id')) throw AppError(_needsSql);
+              if (x.message.contains('employees_card_idx') || x.message.contains('duplicate')) {
+                throw AppError('This card already belongs to another staff member.');
+              }
+              rethrow;
             }
           },
           child: FormGrid(children: [
@@ -123,6 +144,7 @@ Future<bool> editEmployee(BuildContext context, [Json? e]) async {
               Field('Allowances per month (Rs.)', allow, number: true),
               Field('Overtime per hour (Rs.)', ot, number: true),
             ],
+            Field('Attendance card', card, hint: 'Click here, then tap the card on the reader'),
             ToggleSwitch(checked: active, onChanged: (v) => set(() => active = v), content: Text(active ? 'Active' : 'Inactive (cannot be booked)')),
           ]),
         )),
@@ -194,5 +216,133 @@ class _Attendance extends StatelessWidget {
         );
       },
     );
+  }
+}
+
+const _needsSql = 'Card attendance is not set up on the server yet. Run supabase/05_nfc_cards.sql in the Supabase SQL Editor once, then try again.';
+
+/// Card number as the reader types it, without spaces or dashes.
+String normCard(String v) => v.replaceAll(RegExp(r'[^0-9A-Za-z]'), '').toUpperCase();
+
+/// Front-desk tap screen for USB NFC/RFID readers that type the card number
+/// like a keyboard. First tap of the day checks in, the next checks out.
+Future<void> cardTapDialog(BuildContext context) => showDialog(
+      context: context,
+      builder: (c) => ContentDialog(
+        constraints: const BoxConstraints(maxWidth: 560),
+        title: const Text('Card attendance'),
+        content: const _CardTap(),
+        actions: [Button(onPressed: () => Navigator.pop(c), child: const Text('Close'))],
+      ),
+    );
+
+class _CardTap extends StatefulWidget {
+  const _CardTap();
+  @override
+  State<_CardTap> createState() => _CardTapState();
+}
+
+class _CardTapState extends State<_CardTap> {
+  final _box = TextEditingController();
+  final _focus = FocusNode();
+  final _log = <(String, String, bool)>[]; // (time, message, ok)
+  Timer? _idle;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // Keep the reader's typing coming here even after a click elsewhere in the window.
+    _focus.addListener(() {
+      if (!_focus.hasFocus && mounted) Future.delayed(const Duration(milliseconds: 100), () => mounted ? _focus.requestFocus() : null);
+    });
+  }
+
+  @override
+  void dispose() {
+    _idle?.cancel();
+    _box.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _typed(String v) {
+    // Some readers do not press Enter after the number: send when typing stops.
+    _idle?.cancel();
+    _idle = Timer(const Duration(milliseconds: 400), () => _tap());
+  }
+
+  Future<void> _tap() async {
+    _idle?.cancel();
+    final card = normCard(_box.text);
+    _box.clear();
+    if (card.length < 4 || _busy) return;
+    setState(() => _busy = true);
+    try {
+      final r = await rpc<dynamic>('cp_card_tap', {'p_card': card}) as Map;
+      final at = r['at'] == null ? '' : hm(salonTime(r['at']));
+      final name = s(r['name']);
+      final msg = switch (r['action']) {
+        'in' => '$name checked in at $at${n(r['late_min']) > 0 ? ' (${r['late_min']} min late)' : ''}',
+        'out' => '$name checked out at $at${n(r['overtime_min']) > 0 ? ' (${r['overtime_min']} min overtime)' : ''}',
+        'already_in' => '$name is already checked in (at $at)',
+        _ => '$name has already checked out today (at $at)',
+      };
+      _add(msg, true);
+    } catch (e) {
+      var m = toAppError(e).message;
+      if (m.contains('cp_card_tap')) m = _needsSql;
+      _add(m, false);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+      _focus.requestFocus();
+    }
+  }
+
+  void _add(String msg, bool ok) {
+    if (!mounted) return;
+    setState(() {
+      _log.insert(0, (hm(salonNow()), msg, ok));
+      if (_log.length > 8) _log.removeLast();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final last = _log.firstOrNull;
+    return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Container(
+        padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
+        decoration: BoxDecoration(
+          color: last == null ? pal.subtle : (last.$3 ? pal.successSoft : pal.errorSoft),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Column(children: [
+          Icon(_busy ? FluentIcons.sync : FluentIcons.contact_card, size: 36, color: last == null ? pal.inkMuted : (last.$3 ? pal.success : pal.error)),
+          const SizedBox(height: 10),
+          Text(last?.$2 ?? 'Tap your card on the reader', textAlign: TextAlign.center, style: tSection),
+        ]),
+      ),
+      const SizedBox(height: 12),
+      TextBox(
+        controller: _box,
+        focusNode: _focus,
+        autofocus: true,
+        placeholder: 'Card number (the reader types it here)',
+        onChanged: _typed,
+        onSubmitted: (_) => _tap(),
+      ),
+      const SizedBox(height: 6),
+      Text('First tap of the day checks in. The next tap checks out. Keep this window open at the front desk. '
+          'Times are Sri Lanka time and need the internet.', style: tCaption),
+      if (_log.length > 1) ...[
+        const SizedBox(height: 12),
+        for (final (t, m, ok) in _log.skip(1))
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Text('$t  $m', style: TextStyle(fontSize: 12, color: ok ? pal.inkMuted : pal.error)),
+          ),
+      ],
+    ]);
   }
 }
