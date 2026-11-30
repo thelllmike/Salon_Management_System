@@ -72,7 +72,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
             if (period == null)
               CardBox(child: Empty('No payroll for ${fMonth(_month)} yet. Close attendance, then press "Generate draft".'))
             else ...[
-              Row(children: [StatusChip(st), const SizedBox(width: 8), Text('${lines.length} staff · net total ${rs(sum('net'))}', style: tCaption)]),
+              Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [StatusChip(st), Text('${lines.length} staff · net total ${rs(sum('net'))}', style: tCaption)]),
               const SizedBox(height: 12),
               SimpleTable(
                 columns: const [

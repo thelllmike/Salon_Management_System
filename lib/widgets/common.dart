@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../core/api.dart';
 import '../core/format.dart';
+import '../core/offline/sync.dart';
 import '../core/theme.dart';
 
 Palette get pal => AppTheme.p;
@@ -159,7 +160,7 @@ String toneFor(String status) => switch (status) {
       'completed' || 'paid' || 'present' || 'active' || 'approved' || 'sent' || 'delivered' || 'trial' => 'success',
       'booked' || 'confirmed' || 'open' || 'queued' || 'arrived' => 'info',
       'in_progress' || 'draft' || 'pending' => 'violet',
-      'late' || 'low' || 'leave' || 'half_day' || 'expiring' => 'warning',
+      'late' || 'low' || 'leave' || 'half_day' || 'expiring' || 'waiting' => 'warning',
       'cancelled' || 'no_show' || 'failed' || 'absent' || 'void' || 'reversed' || 'blocked' || 'expired' || 'inactive' => 'error',
       _ => 'accent',
     };
@@ -274,12 +275,58 @@ class _LoaderState<T> extends State<Loader<T>> {
   late Future<T> _f = widget.load();
   T? _last;
 
-  void _reload() => setState(() => _f = widget.load());
+  /// True while refreshing because newer data arrived: errors then keep the
+  /// content on screen instead of replacing it.
+  bool _quiet = false;
+
+  /// The spinner only appears if loading takes noticeably long, so a screen
+  /// that opens from the saved copy never flashes it.
+  bool _slow = false;
+  Timer? _slowTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _startSlowTimer();
+    Sync.instance.dataVersion.addListener(_onNewData);
+  }
+
+  @override
+  void dispose() {
+    _slowTimer?.cancel();
+    Sync.instance.dataVersion.removeListener(_onNewData);
+    super.dispose();
+  }
+
+  void _startSlowTimer() {
+    _slow = false;
+    _slowTimer?.cancel();
+    _slowTimer = Timer(const Duration(milliseconds: 250), () {
+      if (mounted) setState(() => _slow = true);
+    });
+  }
+
+  void _onNewData() {
+    if (!mounted || _last == null) return;
+    setState(() {
+      _quiet = true;
+      _f = widget.load();
+    });
+  }
+
+  void _reload() => setState(() {
+        _quiet = false;
+        _f = widget.load();
+      });
 
   @override
   void didUpdateWidget(covariant Loader<T> old) {
     super.didUpdateWidget(old);
-    if (old.key != widget.key) _f = widget.load();
+    if (old.key != widget.key) {
+      _quiet = false;
+      _f = widget.load();
+      if (_last == null) _startSlowTimer();
+    }
   }
 
   @override
@@ -287,10 +334,14 @@ class _LoaderState<T> extends State<Loader<T>> {
     return FutureBuilder<T>(
       future: _f,
       builder: (context, snap) {
-        if (snap.hasError) return ErrorBox(toAppError(snap.error!).message, onRetry: _reload);
+        if (snap.hasError) {
+          if (_quiet && _last != null) return widget.builder(context, _last as T, _reload);
+          return ErrorBox(toAppError(snap.error!).message, onRetry: _reload);
+        }
         if (snap.connectionState != ConnectionState.done) {
           // Keep the old content on screen while refreshing, so nothing flickers.
           if (_last != null) return widget.builder(context, _last as T, _reload);
+          if (!_slow) return const SizedBox(height: 120);
           return const Padding(padding: EdgeInsets.all(40), child: Center(child: ProgressRing()));
         }
         _last = snap.data;
@@ -320,6 +371,25 @@ class ErrorBox extends StatelessWidget {
 }
 
 // --------------------------------------------------------------- feedback
+/// True when a change made after [t] was kept on this computer for later.
+bool queuedSince(DateTime t) {
+  final q = Sync.instance.lastQueuedAt;
+  return q != null && !q.isBefore(t);
+}
+
+void toastQueued(BuildContext context) {
+  final sync = Sync.instance;
+  final when = !sync.online ? 'when the internet is back' : (sync.every == SyncEvery.instant ? 'in a moment' : sync.every.label.toLowerCase());
+  displayInfoBar(context, duration: const Duration(seconds: 4), builder: (context, close) {
+    return InfoBar(
+      title: const Text('Saved on this computer'),
+      content: Text('It will be sent to the server $when.'),
+      severity: InfoBarSeverity.info,
+      action: IconButton(icon: const Icon(FluentIcons.clear), onPressed: close),
+    );
+  });
+}
+
 void toast(BuildContext context, String message, {bool error = false}) {
   displayInfoBar(context, duration: Duration(seconds: error ? 6 : 3), builder: (context, close) {
     return InfoBar(
@@ -333,9 +403,16 @@ void toast(BuildContext context, String message, {bool error = false}) {
 
 /// Runs an action with error handling. Returns true when it succeeded.
 Future<bool> attempt(BuildContext context, Future<void> Function() body, {String? success}) async {
+  final started = DateTime.now();
   try {
     await body();
-    if (success != null && context.mounted) toast(context, success);
+    if (context.mounted) {
+      if (queuedSince(started)) {
+        toastQueued(context);
+      } else if (success != null) {
+        toast(context, success);
+      }
+    }
     return true;
   } catch (e) {
     if (context.mounted) toast(context, toAppError(e).message, error: true);
@@ -459,6 +536,31 @@ class DateField extends StatelessWidget {
   }
 }
 
+/// Checkbox with a label that wraps onto more lines instead of overflowing.
+class CheckLine extends StatelessWidget {
+  const CheckLine({super.key, required this.checked, required this.onChanged, required this.label});
+  final bool checked;
+  final ValueChanged<bool?>? onChanged;
+  final String label;
+  @override
+  Widget build(BuildContext context) {
+    return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Checkbox(checked: checked, onChanged: onChanged, semanticLabel: label),
+      const SizedBox(width: 8),
+      Expanded(
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onChanged == null ? null : () => onChanged!(!checked),
+          child: Padding(
+            padding: const EdgeInsets.only(top: 1),
+            child: Text(label, softWrap: true, style: onChanged == null ? TextStyle(color: pal.inkMuted) : null),
+          ),
+        ),
+      ),
+    ]);
+  }
+}
+
 /// Grid of form fields: 2 per row on wide dialogs.
 class FormGrid extends StatelessWidget {
   const FormGrid({super.key, required this.children, this.perRow = 2});
@@ -547,8 +649,10 @@ class _FormDialogState extends State<FormDialog> {
       _busy = true;
       _error = null;
     });
+    final started = DateTime.now();
     try {
       await widget.onSave();
+      if (mounted && queuedSince(started)) toastQueued(context);
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (mounted) setState(() => _error = toAppError(e).message);

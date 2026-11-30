@@ -208,7 +208,7 @@ class _LoginScreenState extends State<LoginScreen> {
       if (_trial || _invited)
         HyperlinkButton(onPressed: _busy ? null : () => _mode(false, false), child: const Text('I already have a login. Sign in'))
       else ...[
-        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+        Wrap(alignment: WrapAlignment.spaceBetween, children: [
           HyperlinkButton(onPressed: _busy ? null : () => _mode(true, false), child: const Text('New salon? Start free trial')),
           HyperlinkButton(onPressed: _busy ? null : _forgot, child: const Text('Forgot password')),
         ]),

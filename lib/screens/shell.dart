@@ -1,12 +1,17 @@
+import 'dart:async';
+
 import 'package:fluent_ui/fluent_ui.dart';
 
 import '../core/api.dart';
 import '../core/config.dart';
 import '../core/format.dart';
+import '../core/logo.dart';
 import '../core/session.dart';
 import '../core/theme.dart';
 import '../widgets/clever_logo_animated.dart';
+import '../core/offline/sync.dart';
 import '../widgets/common.dart';
+import '../widgets/sync_status.dart';
 import 'appointments.dart';
 import 'checkout.dart';
 import 'customers.dart';
@@ -78,6 +83,7 @@ class _ShellState extends State<Shell> {
       color: pal.bg,
       child: Column(children: [
         _TitleBar(session: s),
+        const OfflineBanner(),
         if (trial != null)
           Container(
             width: double.infinity,
@@ -114,26 +120,35 @@ class _TitleBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = session.profile;
-    return Container(
+    return LayoutBuilder(builder: (context, c) {
+      // Drop the less important parts first on narrow windows.
+      final wide = c.maxWidth >= 1000, mid = c.maxWidth >= 720;
+      return Container(
       height: 44,
       padding: const EdgeInsets.symmetric(horizontal: 12),
       decoration: BoxDecoration(color: pal.surface, border: Border(bottom: BorderSide(color: pal.line))),
       child: Row(children: [
         const CleverLogoAnimated(size: 22, showText: false, introDuration: Duration(milliseconds: 600)),
         const SizedBox(width: 10),
-        Text(AppConfig.appName, style: tStrong),
+        if (mid) ...[Text(AppConfig.appName, style: tStrong), const SizedBox(width: 8)],
+        if (salonLogo() != null) ...[
+          ClipRRect(borderRadius: BorderRadius.circular(4), child: Image.memory(salonLogo()!, height: 24, width: 24, fit: BoxFit.contain, gaplessPlayback: true)),
+          const SizedBox(width: 8),
+        ],
+        Expanded(
+          child: Text(mid ? '·  ${session.businessName}' : session.businessName, overflow: TextOverflow.ellipsis, maxLines: 1, style: TextStyle(color: pal.inkMuted)),
+        ),
+        if (mid) ...[SalonClock(showDate: wide), const SizedBox(width: 12)],
+        SyncChip(compact: !mid),
         const SizedBox(width: 8),
         Flexible(
-          child: Text('·  ${session.businessName}', overflow: TextOverflow.ellipsis, style: TextStyle(color: pal.inkMuted)),
-        ),
-        const Spacer(),
-        Text(fDay(salonToday()), style: tCaption),
-        const SizedBox(width: 16),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-          decoration: BoxDecoration(color: pal.primarySoft, borderRadius: BorderRadius.circular(12)),
-          child: Text('${s(p['full_name'])} · ${title(session.role)}',
-              style: TextStyle(color: pal.accent, fontSize: 12, fontWeight: FontWeight.w600)),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+            decoration: BoxDecoration(color: pal.primarySoft, borderRadius: BorderRadius.circular(12)),
+            child: Text(mid ? '${s(p['full_name'])} · ${title(session.role)}' : s(p['full_name']),
+                overflow: TextOverflow.ellipsis, maxLines: 1,
+                style: TextStyle(color: pal.accent, fontSize: 12, fontWeight: FontWeight.w600)),
+          ),
         ),
         const SizedBox(width: 4),
         Tooltip(
@@ -152,7 +167,12 @@ class _TitleBar extends StatelessWidget {
           child: IconButton(
             icon: const Icon(FluentIcons.sign_out, size: 16),
             onPressed: () async {
-              if (await confirm(context, 'Sign out', 'Sign out of ${AppConfig.appName} on this computer?', action: 'Sign out')) {
+              final w = Sync.instance.waiting + Sync.instance.failed;
+              final msg = w == 0
+                  ? 'Sign out of ${AppConfig.appName} on this computer?'
+                  : 'Sign out of ${AppConfig.appName} on this computer?\n\n$w change${w == 1 ? ' has' : 's have'} not been sent to the server yet. '
+                      'They stay on this computer and are sent the next time you sign in here.';
+              if (await confirm(context, 'Sign out', msg, action: 'Sign out')) {
                 await db.auth.signOut();
               }
             },
@@ -160,6 +180,7 @@ class _TitleBar extends StatelessWidget {
         ),
       ]),
     );
+    });
   }
 }
 
@@ -206,5 +227,48 @@ class _Rail extends StatelessWidget {
       return Container(height: 44, decoration: deco, child: ListView(scrollDirection: Axis.horizontal, children: items));
     }
     return Container(width: 52, decoration: deco, child: ListView(padding: const EdgeInsets.only(top: 6), children: items));
+  }
+}
+
+/// Live Sri Lanka date and time for the title bar.
+class SalonClock extends StatefulWidget {
+  const SalonClock({super.key, this.showDate = true});
+  final bool showDate;
+  @override
+  State<SalonClock> createState() => _SalonClockState();
+}
+
+class _SalonClockState extends State<SalonClock> {
+  Timer? _t;
+
+  @override
+  void initState() {
+    super.initState();
+    _schedule();
+  }
+
+  // Tick on the minute so the clock never shows a stale minute.
+  void _schedule() {
+    final now = DateTime.now();
+    _t = Timer(Duration(seconds: 60 - now.second, milliseconds: -now.millisecond), () {
+      if (!mounted) return;
+      setState(() {});
+      _schedule();
+    });
+  }
+
+  @override
+  void dispose() {
+    _t?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final now = salonNow();
+    return Tooltip(
+      message: 'Sri Lanka time (UTC+5:30). All bookings, bills and reports use this time.',
+      child: Text('${widget.showDate ? '${fDay(now)}  ' : ''}${hm(now)} LK', style: tCaption),
+    );
   }
 }
