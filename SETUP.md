@@ -15,6 +15,19 @@ Three parts:
    1. `supabase/00_reset.sql`: **clears storage first** (removes any earlier Clever Salon tables and data; Auth users stay).
    2. `supabase/01_schema.sql`
    3. `supabase/02_functions.sql`
+   4. `supabase/03_admin.sql`: developer admins. Replace `admin1@example.com` / `admin2@example.com` with the real emails first.
+   5. Feature updates (safe to run again, any order):
+      | File | Adds |
+      |---|---|
+      | `05_nfc_cards.sql` | NFC / RFID card-tap attendance (`card_id` on staff, `cp_card_tap`) |
+      | `06_salon_logo.sql` | Salon logo on bills and in the app (Settings → Logo) |
+      | `07_no_past_bookings.sql` | Database check that blocks bookings in past time slots (15 min grace) |
+      | `08_bill_links.sql` | Private `bills` storage so the WhatsApp message carries a link to the bill PDF (valid 1 year) |
+   6. Optional: `supabase/04_demo_data.sql` fills one salon with demo data. Put the owner's login email on its `owner_email` line.
+
+   Or run `supabase/ALL_IN_ONE.sql`, which contains steps 1–5 (with the same placeholder emails).
+
+   **The GitHub repo is public: never commit real emails.** Keep filled-in copies in `supabase/private/` (git-ignored).
 3. Make yourself the developer: sign up once (in the app or in Authentication → Add user), then run:
    ```sql
    insert into developers (user_id) select id from auth.users where email = 'you@cleverproject.lk';
@@ -29,7 +42,12 @@ flutter pub get
 flutter run -d macos --dart-define-from-file=supabase.json     # or -d windows
 ```
 
-Windows release: double-click `app/build_windows.bat` (output in `app/dist/`).
+Windows release, either:
+- **GitHub (no Windows PC needed):** every push to a `feature/…` or `release/…` branch runs **Actions → Windows build** (`.github/workflows/windows.yml`). Download **CleverProjectPOS_Windows** from the run page, unzip and run `clever_salon_pos.exe` (keep the files in the folder together). One-time setup: add repository secrets `SUPABASE_URL`, `SUPABASE_ANON_KEY` and optionally `SUPPORT_PHONE` (Settings → Secrets and variables → Actions), or from `app/`:
+  ```bash
+  for k in SUPABASE_URL SUPABASE_ANON_KEY SUPPORT_PHONE; do v=$(python3 -c "import json;print(json.load(open('supabase.json')).get('$k',''))"); [ -n "$v" ] && printf %s "$v" | gh secret set $k; done
+  ```
+- **On a Windows PC:** double-click `app/build_windows.bat` (output in `app/dist/`).
 macOS release: `flutter build macos --release --dart-define-from-file=supabase.json` (needs about 5 GB free disk).
 
 On first start of a new version the app **clears saved logins and settings on that computer** (bump `storageVersion` in `lib/core/config.dart` to do it again). Settings → This computer also has a "Clear storage" button.
